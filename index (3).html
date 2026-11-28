@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investigación de Operaciones: Vogel y Dos Fases</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#22272e;--card:#2d333b;--ink:#adbac7;--mut:#8d99a6;--ac:#3fb7c2;--hi:#c99a00;--line:#444c56;--off:#373e47;--err:#ff8a80}
+html{background:var(--bg);color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg);color-scheme:dark;min-height:100%}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:1.5rem 1rem 3rem}
+h1{font-size:1.6rem;margin:0 0 .25rem}h2{font-size:1.15rem;margin:1.5rem 0 .5rem}
+p.sub{color:var(--mut);margin:0 0 1rem}
+.tabs{display:flex;gap:.5rem;margin-bottom:1rem}
+.tabs button{flex:1;padding:.7rem;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;border-radius:6px;cursor:pointer}
+.tabs button[aria-selected=true]{border-color:var(--ac);color:var(--ac)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem}
+.bar{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin-bottom:1rem}
+.bar label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mut)}
+input,select{font:"IBM Plex Mono",monospace;font-family:"IBM Plex Mono",monospace;font-size:.95rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:.3rem .4rem}
+input[type=number]{width:4.6rem}.bar input[type=number]{width:5rem}
+button.b{font:inherit;font-weight:600;padding:.5rem .9rem;border-radius:6px;border:2px solid var(--ac);background:transparent;color:var(--ac);cursor:pointer}
+button.b.main{background:var(--ac);color:#fff}button.b.del{border-color:var(--err);color:var(--err)}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.sc{overflow-x:auto;margin:.4rem 0}
+table{border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:.9rem}
+th,td{border:1px solid var(--line);padding:.3rem .55rem;text-align:center}
+th{background:var(--off);font-weight:600}
+table.in td{padding:.2rem}
+td small{display:block;color:var(--mut);font-size:.75rem}
+td.al b{color:var(--ac)}td.sel{background:var(--hi);color:#14213d}td.sel small,td.sel b{color:#14213d}
+.off,tr.off td{background:var(--off);color:var(--mut);text-decoration:line-through}
+td.pn{font-weight:600}td.ec,th.ec{outline:2px solid var(--ac);outline-offset:-2px}tr.lr td,tr.lr th{background:color-mix(in srgb,var(--hi) 30%,transparent)}
+.step{border-left:4px solid var(--ac);padding:.2rem 0 .2rem .8rem;margin:1rem 0}
+.step h3{font-size:1rem;margin:0}.note{color:var(--mut);margin:.3rem 0}
+.res{background:var(--bg);border:2px solid var(--ac);border-radius:8px;padding:.8rem 1rem;margin-top:1rem}
+.err{color:var(--err);font-weight:600}
+@media(prefers-reduced-motion:no-preference){.step{animation:in .25s ease-out}@keyframes in{from{opacity:0}}}
+</style>
+</head>
+<body>
+<main>
+<h1>🙌 Método de Vogel y método de dos fases</h1>
+<p class="sub"> - Elige el método para el ejercicio a realizar - </p>
+<div class="tabs" role="tablist">
+<button role="tab" aria-selected="true" data-t="pv">Vogel (transporte)</button>
+<button role="tab" aria-selected="false" data-t="pl">Dos fases (simplex)</button>
+</div>
+
+<section id="pv" class="panel">
+<div class="bar">
+<label>Orígenes<input id="vm" type="number" min="1" max="10" value="3"></label>
+<label>Destinos<input id="vn" type="number" min="1" max="10" value="4"></label>
+<button class="b" id="vr">Datos aleatorios</button>
+<button class="b del" id="vc">Borrar todo</button>
+<button class="b main" id="vs">Resolver</button>
+</div>
+<p class="note"> -- Ingresa los datos del problema -- </p>
+<div id="gv" class="sc"></div>
+<div id="ov" aria-live="polite"></div>
+</section>
+
+<section id="pl" class="panel" hidden>
+<div class="bar">
+<label>Variables<input id="ln" type="number" min="1" max="8" value="2"></label>
+<label>Restricciones<input id="lm" type="number" min="1" max="8" value="3"></label>
+<button class="b" id="lr">Datos aleatorios</button>
+<button class="b del" id="lc">Borrar todo</button>
+<button class="b main" id="ls">Resolver</button>
+</div>
+<p class="note">Todas las variables son no negativas. Las restricciones ≥ y = generan variables artificiales y activan la fase 1.</p>
+<div id="gl"></div>
+<div id="ol" aria-live="polite"></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const num=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isNaN(x)?0:x};
+const fmt=x=>{x=Math.round(x*1e4)/1e4;return Object.is(x,-0)?'0':String(x)};
+const E=1e-9,rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a,R_=n=>[...Array(n).keys()];
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,Math.round(v)||a));
+const snap=r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value);return o};
+const inp=(k,o)=>`<input data-k="${k}" type="number" step="any" value="${o[k]??''}" aria-label="${k}">`;
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['pv','pl'].forEach(id=>$('#'+id).hidden=id!==b.dataset.t);
+});
+
+/* ---------- Vogel: captura ---------- */
+const TV={m:3,n:4};
+function gridV(o){
+  let h='<table class="in"><tr><th></th>'+R_(TV.n).map(j=>`<th>D${j+1}</th>`).join('')+'<th>Oferta</th></tr>';
+  R_(TV.m).forEach(i=>{h+=`<tr><th>O${i+1}</th>`+R_(TV.n).map(j=>`<td>${inp(`c${i}_${j}`,o)}</td>`).join('')+`<td>${inp('s'+i,o)}</td></tr>`});
+  h+='<tr><th>Demanda</th>'+R_(TV.n).map(j=>`<td>${inp('d'+j,o)}</td>`).join('')+'<td></td></tr></table>';
+  $('#gv').innerHTML=h;
+}
+['vm','vn'].forEach(id=>$('#'+id).onchange=()=>{
+  const o=snap($('#gv'));TV.m=clamp($('#vm').value,1,10);TV.n=clamp($('#vn').value,1,10);
+  $('#vm').value=TV.m;$('#vn').value=TV.n;gridV(o);
+});
+$('#vr').onclick=()=>{const o={};
+  R_(TV.m).forEach(i=>{o['s'+i]=rnd(10,60);R_(TV.n).forEach(j=>o[`c${i}_${j}`]=rnd(1,20))});
+  R_(TV.n).forEach(j=>o['d'+j]=rnd(10,60));gridV(o);$('#ov').innerHTML=''};
+$('#vc').onclick=()=>{gridV({});$('#ov').innerHTML=''};
+gridV({});
+
+/* ---------- Vogel: solución ---------- */
+function vt(c,rn,cn,rs,ds,al,ra,ca,rp,cp,sel){
+  let h='<div class="sc"><table><tr><th></th>'+cn.map((x,j)=>`<th class="${ca[j]?'':'off'}">${x}</th>`).join('')+'<th>Oferta</th>'+(rp?'<th>Pen.</th>':'')+'</tr>';
+  c.forEach((r,i)=>{h+=`<tr class="${ra[i]?'':'off'}"><th>${rn[i]}</th>`+r.map((v,j)=>`<td class="${sel&&sel[0]==i&&sel[1]==j?'sel':''} ${al[i][j]>0?'al':''}"><small>${fmt(v)}</small>${al[i][j]>0?`<b>${fmt(al[i][j])}</b>`:''}</td>`).join('')+`<td>${fmt(rs[i])}</td>`+(rp?`<td class="pn">${rp[i]===null?'—':fmt(rp[i])}</td>`:'')+'</tr>'});
+  h+='<tr><th>Demanda</th>'+ds.map((v,j)=>`<td class="${ca[j]?'':'off'}">${fmt(v)}</td>`).join('')+'<td></td>'+(rp?'<td></td>':'')+'</tr>';
+  if(cp)h+='<tr><th>Pen.</th>'+cp.map(p=>`<td class="pn">${p===null?'—':fmt(p)}</td>`).join('')+'<td></td><td></td></tr>';
+  return h+'</table></div>';
+}
+$('#vs').onclick=()=>{
+  const o=snap($('#gv')),m=TV.m,n=TV.n;
+  const c=R_(m).map(i=>R_(n).map(j=>num(o[`c${i}_${j}`])));
+  const s=R_(m).map(i=>num(o['s'+i])),d=R_(n).map(j=>num(o['d'+j]));
+  const rn=s.map((_,i)=>'O'+(i+1)),cn=d.map((_,j)=>'D'+(j+1));
+  const S=s.reduce((a,b)=>a+b,0),D=d.reduce((a,b)=>a+b,0);
+  if(S<=0||D<=0){$('#ov').innerHTML='<p class="err">Captura la oferta y la demanda (valores mayores que 0).</p>';return}
+  let out=`<h2>Balanceo</h2><p class="note">Oferta total = ${fmt(S)}; demanda total = ${fmt(D)}. `;
+  if(Math.abs(S-D)<E)out+='El problema ya está balanceado.';
+  else if(S>D){d.push(S-D);cn.push('Df');c.forEach(r=>r.push(0));out+=`Sobra oferta: se agrega el destino ficticio Df con demanda ${fmt(S-D)} y costos 0.`}
+  else{s.push(D-S);rn.push('Of');c.push(d.map(()=>0));out+=`Sobra demanda: se agrega el origen ficticio Of con oferta ${fmt(D-S)} y costos 0.`}
+  out+='</p>';
+  const M=s.length,N=d.length,rs=[...s],ds=[...d];
+  const al=R_(M).map(()=>Array(N).fill(0)),ra=Array(M).fill(true),ca=Array(N).fill(true);
+  out+='<h2>Procedimiento</h2><p class="note">Penalización = diferencia entre los dos costos más bajos de cada fila o columna activa. Se elige la mayor, se busca el menor costo en esa línea y se asigna lo máximo posible.</p>';
+  const pen=v=>{v=v.sort((a,b)=>a-b);return v.length>1?v[1]-v[0]:v[0]};
+  let k=0;
+  while(ra.some(x=>x)&&ca.some(x=>x)&&k<200){
+    k++;
+    const rp=c.map((r,i)=>ra[i]?pen(r.filter((_,j)=>ca[j])):null);
+    const cp=cn.map((_,j)=>ca[j]?pen(c.filter((_,i)=>ra[i]).map(r=>r[j])):null);
+    let best=-1,type,idx;
+    rp.forEach((p,i)=>{if(p!==null&&p>best+E){best=p;type='r';idx=i}});
+    cp.forEach((p,j)=>{if(p!==null&&p>best+E){best=p;type='c';idx=j}});
+    let bi,bj,bc=Infinity;
+    if(type=='r'){bi=idx;c[bi].forEach((v,j)=>{if(ca[j]&&v<bc-E){bc=v;bj=j}})}
+    else{bj=idx;c.forEach((r,i)=>{if(ra[i]&&r[bj]<bc-E){bc=r[bj];bi=i}})}
+    const q=Math.min(rs[bi],ds[bj]);
+    let txt=`La mayor penalización es ${fmt(best)} en ${type=='r'?'la fila '+rn[bi]:'la columna '+cn[bj]}. Su menor costo es ${fmt(bc)} en (${rn[bi]}, ${cn[bj]}). Se asigna min(${fmt(rs[bi])}, ${fmt(ds[bj])}) = ${fmt(q)}.`;
+    out+=`<div class="step"><h3>Iteración ${k}</h3>${vt(c,rn,cn,rs,ds,al,ra,ca,rp,cp,[bi,bj])}<p class="note">${txt}`;
+    al[bi][bj]+=q;rs[bi]-=q;ds[bj]-=q;
+    const rz=rs[bi]<=E,cz=ds[bj]<=E;
+    if(rz&&(!cz||ra.filter(x=>x).length>1)){ra[bi]=false;out+=` Se tacha la fila ${rn[bi]}.`}
+    else{ca[bj]=false;out+=` Se tacha la columna ${cn[bj]}.`}
+    out+='</p></div>';
+  }
+  let tot=0,parts=[];
+  al.forEach((r,i)=>r.forEach((q,j)=>{if(q>E){tot+=q*c[i][j];if(c[i][j]>0)parts.push(`${fmt(q)}×${fmt(c[i][j])}`)}}));
+  const none=Array(M).fill(true),nonec=Array(N).fill(true);
+  out+=`<div class="res"><h2 style="margin-top:0">Resultado</h2>${vt(c,rn,cn,s,d,al,none,nonec,null,null,null)}<p><b>Costo total = ${fmt(tot)}</b></p><p class="note">${parts.join(' + ')||'0'} = ${fmt(tot)}. Las asignaciones a orígenes o destinos ficticios no cuestan y no se envían realmente.</p></div>`;
+  $('#ov').innerHTML=out;
+};
+
+/* ---------- Dos fases: captura ---------- */
+const TL={n:2,m:3};
+function gridL(o){
+  const {n,m}=TL;
+  let h='<div class="sc"><table class="in"><tr><th></th>'+R_(n).map(j=>`<th>x${j+1}</th>`).join('')+'<th></th><th>Lado derecho</th></tr>';
+  h+=`<tr><th><select data-k="tipo" aria-label="Tipo de objetivo"><option value="max" ${o.tipo!='min'?'selected':''}>Max Z</option><option value="min" ${o.tipo=='min'?'selected':''}>Min Z</option></select></th>`+R_(n).map(j=>`<td>${inp('o'+j,o)}</td>`).join('')+'<td></td><td></td></tr>';
+  R_(m).forEach(i=>{h+=`<tr><th>R${i+1}</th>`+R_(n).map(j=>`<td>${inp(`a${i}_${j}`,o)}</td>`).join('')+`<td><select data-k="p${i}" aria-label="Operador R${i+1}">`+['<=','>=','='].map(p=>`<option ${(o['p'+i]||'<=')==p?'selected':''}>${p}</option>`).join('')+`</select></td><td>${inp('b'+i,o)}</td></tr>`});
+  $('#gl').innerHTML=h+'</table></div>';
+}
+['ln','lm'].forEach(id=>$('#'+id).onchange=()=>{
+  const o=snap($('#gl'));TL.n=clamp($('#ln').value,1,8);TL.m=clamp($('#lm').value,1,8);
+  $('#ln').value=TL.n;$('#lm').value=TL.m;gridL(o);
+});
+$('#lr').onclick=()=>{const o={tipo:Math.random()<.5?'max':'min'};
+  R_(TL.n).forEach(j=>o['o'+j]=rnd(1,9));
+  R_(TL.m).forEach(i=>{const ge=i>0&&(i==1||Math.random()<.3);
+    R_(TL.n).forEach(j=>o[`a${i}_${j}`]=rnd(1,9));
+    o['p'+i]=ge?'>=':'<=';o['b'+i]=ge?rnd(5,15):rnd(40,80)});
+  gridL(o);$('#ol').innerHTML=''};
+$('#lc').onclick=()=>{gridL({});$('#ol').innerHTML=''};
+gridL({});
+
+/* ---------- Dos fases: solución ---------- */
+$('#ls').onclick=()=>{
+  const o=snap($('#gl')),n=TL.n,m=TL.m,mx=o.tipo!='min';
+  const cz=R_(n).map(j=>num(o['o'+j]));
+  const rows=[],ops=[],R=[];
+  R_(m).forEach(i=>{let a=R_(n).map(j=>num(o[`a${i}_${j}`])),op=o['p'+i]||'<=',b=num(o['b'+i]);
+    if(b<0){a=a.map(x=>-x);b=-b;op=op=='<='?'>=':op=='>='?'<=':'='}
+    rows.push(a);ops.push(op);R.push(b)});
+  const names=cz.map((_,j)=>'x'+(j+1)),T=rows.map(a=>[...a]),basis=[];let art=[];
+  const add=(nm,i,v)=>{names.push(nm);T.forEach((r,k)=>r.push(k==i?v:0))};
+  let out='<h2>Forma estándar</h2><p class="note">';
+  const desc=[];
+  rows.forEach((_,i)=>{
+    if(ops[i]=='<='){add('s'+(i+1),i,1);basis[i]=names.length-1;desc.push(`R${i+1} (≤): holgura s${i+1}`)}
+    else if(ops[i]=='>='){add('s'+(i+1),i,-1);add('a'+(i+1),i,1);basis[i]=names.length-1;art.push(basis[i]);desc.push(`R${i+1} (≥): exceso s${i+1} y artificial a${i+1}`)}
+    else{add('a'+(i+1),i,1);basis[i]=names.length-1;art.push(basis[i]);desc.push(`R${i+1} (=): artificial a${i+1}`)}
+  });
+  out+=desc.join('; ')+'.</p>';
+  const objRow=c=>{const d=[...c];let z=0;basis.forEach((b,i)=>{const f=c[b];if(f){T[i].forEach((v,j)=>d[j]-=f*v);z-=f*R[i]}});return{d,z}};
+  const tab=(c,lab,p,disp)=>{
+    const {d,z}=objRow(c);
+    let h='<div class="sc"><table><tr><th>Base</th>'+names.map((x,j)=>`<th class="${p&&p[1]==j?'ec':''}">${x}</th>`).join('')+'<th>LD</th></tr>';
+    T.forEach((r,i)=>{h+=`<tr class="${p&&p[0]==i?'lr':''}"><th>${names[basis[i]]}</th>`+r.map((v,j)=>`<td class="${p&&p[0]==i&&p[1]==j?'sel':''}">${fmt(v)}</td>`).join('')+`<td>${fmt(R[i])}</td></tr>`});
+    h+=`<tr><th>${lab}</th>`+d.map(v=>`<td>${fmt(v)}</td>`).join('')+`<td>${fmt(disp(-z))}</td></tr></table></div>`;
+    return h;
+  };
+  const pivot=(l,e)=>{const p=T[l][e];T[l]=T[l].map(v=>v/p);R[l]/=p;
+    T.forEach((r,i)=>{if(i!=l){const f=r[e];if(Math.abs(f)>0){r.forEach((_,j)=>r[j]-=f*T[l][j]);R[i]-=f*R[l]}}});basis[l]=e};
+  // run: devuelve 'opt' | 'unb' | 'lim'
+  const run=(c,lab,disp,tag)=>{
+    for(let it=1;it<=60;it++){
+      const {d}=objRow(c);
+      let e=-1,mn=-E;d.forEach((v,j)=>{if(v<mn){mn=v;e=j}});
+      if(e<0){out+=`<div class="step"><h3>${tag}: tabla final</h3>${tab(c,lab,null,disp)}<p class="note">Todos los costos reducidos son ≥ 0: se alcanzó el óptimo de esta fase.</p></div>`;return'opt'}
+      let l=-1,br=Infinity;T.forEach((r,i)=>{if(r[e]>E){const q=R[i]/r[e];if(q<br-E){br=q;l=i}}});
+      if(l<0){out+=`<div class="step"><h3>${tag}: iteración ${it}</h3>${tab(c,lab,[-1,e],disp)}<p class="err">La columna de ${names[e]} no tiene valores positivos: el problema es no acotado.</p></div>`;return'unb'}
+      out+=`<div class="step"><h3>${tag}: iteración ${it}</h3>${tab(c,lab,[l,e],disp)}<p class="note">Entra ${names[e]} (costo reducido ${fmt(d[e])}). Razón mínima = ${fmt(br)}, sale ${names[basis[l]]}. Pivote = ${fmt(T[l][e])}.</p></div>`;
+      pivot(l,e);
+    }
+    out+='<p class="err">Se superó el límite de iteraciones.</p>';return'lim';
+  };
+  const show=r=>{$('#ol').innerHTML=out+r};
+  // Fase 1
+  if(art.length){
+    out+='<h2>Fase 1</h2><p class="note">Se minimiza W = suma de variables artificiales. Si W final es mayor que 0, el problema no tiene solución factible.</p>';
+    const c1=names.map((_,j)=>art.includes(j)?1:0);
+    const r1=run(c1,'W',x=>x,'Fase 1');
+    if(r1!='opt')return show('');
+    const w=-objRow(c1).z;
+    if(w>1e-7)return show(`<div class="res"><p class="err">W = ${fmt(w)} &gt; 0: el problema no tiene solución factible.</p></div>`);
+    for(let i=T.length-1;i>=0;i--)if(art.includes(basis[i])){
+      let j=names.findIndex((_,jj)=>!art.includes(jj)&&Math.abs(T[i][jj])>1e-7);
+      if(j>=0){pivot(i,j);out+=`<p class="note">Una artificial quedó en la base en nivel 0: se reemplaza por ${names[j]}.</p>`}
+      else{T.splice(i,1);R.splice(i,1);basis.splice(i,1);out+='<p class="note">Se eliminó una restricción redundante.</p>'}
+    }
+    const keep=names.map((_,j)=>j).filter(j=>!art.includes(j));
+    T.forEach((r,i)=>T[i]=keep.map(j=>r[j]));
+    const nb=basis.map(b=>keep.indexOf(b));basis.length=0;nb.forEach(b=>basis.push(b));
+    const nn=keep.map(j=>names[j]);names.length=0;nn.forEach(x=>names.push(x));
+    out+='<p class="note">W = 0. Se eliminan las columnas artificiales y se pasa a la fase 2.</p>';
+  }else out+='<p class="note">No hay variables artificiales (solo restricciones ≤): se omite la fase 1.</p>';
+  // Fase 2
+  out+=`<h2>Fase 2</h2><p class="note">${mx?'Para maximizar se resuelve min(−Z); la fila inferior muestra los costos reducidos de −Z y el valor de Z.':'Se minimiza Z con la función objetivo original.'}</p>`;
+  const c2=names.map((_,j)=>j<n?(mx?-cz[j]:cz[j]):0);
+  const r2=run(c2,'Z',x=>mx?-x:x,'Fase 2');
+  if(r2=='unb')return show('<div class="res"><p class="err">El problema es no acotado: Z puede mejorar sin límite.</p></div>');
+  if(r2!='opt')return show('');
+  const x=Array(n).fill(0);basis.forEach((b,i)=>{if(b<n)x[b]=R[i]});
+  const Z=cz.reduce((a,v,j)=>a+v*x[j],0);
+  show(`<div class="res"><h2 style="margin-top:0">Resultado</h2><p><b>${x.map((v,j)=>`x${j+1} = ${fmt(v)}`).join(', ')}</b></p><p><b>Z ${mx?'máxima':'mínima'} = ${fmt(Z)}</b></p></div>`);
+};
+</script>
+</body>
+</html>
